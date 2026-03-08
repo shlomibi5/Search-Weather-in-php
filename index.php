@@ -4,44 +4,45 @@
     $error = "";
     
     if (array_key_exists('city', $_GET)) {
-        
-        $city = str_replace(' ', '', $_GET['city']);
-        
-        $file_headers = @get_headers("http://www.weather-forecast.com/locations/".$city."/forecasts/latest");
-        
-        
-        if($file_headers[0] == 'HTTP/1.1 404 Not Found') {
-    
-            $error = "That city could not be found.";
 
+        $city = urlencode(trim($_GET['city']));
+
+        if (empty($city)) {
+            $error = "Please enter a city name.";
         } else {
-        
-        $forecastPage = file_get_contents("http://www.weather-forecast.com/locations/".$city."/forecasts/latest");
-        
-        $pageArray = explode('3 Day Weather Forecast Summary:</b><span class="read-more-small"><span class="read-more-content"> <span class="phrase">', $forecastPage);
-            
-        if (sizeof($pageArray) > 1) {
-        
-                $secondPageArray = explode('</span></span></span>', $pageArray[1]);
-            
-                if (sizeof($secondPageArray) > 1) {
+            $url = "http://www.weather-forecast.com/locations/" . $city . "/forecasts/latest";
 
-                    $weather = $secondPageArray[0];
-                    
-                } else {
-                    
-                    $error = "That city could not be found.";
-                    
-                }
-            
-            } else {
-            
+            $ch = curl_init($url);
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+            curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+            $forecastPage = curl_exec($ch);
+            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $curlError = curl_error($ch);
+            curl_close($ch);
+
+            if ($curlError) {
+                $error = "Could not connect to weather service. Please try again later.";
+            } elseif ($httpCode === 404) {
                 $error = "That city could not be found.";
-            
+            } elseif ($httpCode !== 200) {
+                $error = "Weather service returned an error (HTTP $httpCode). Please try again later.";
+            } else {
+                $pageArray = explode('3 Day Weather Forecast Summary:</b><span class="read-more-small"><span class="read-more-content"> <span class="phrase">', $forecastPage);
+
+                if (count($pageArray) > 1) {
+                    $secondPageArray = explode('</span></span></span>', $pageArray[1]);
+                    if (count($secondPageArray) > 1) {
+                        $weather = $secondPageArray[0];
+                    } else {
+                        $error = "Could not parse weather data for that city.";
+                    }
+                } else {
+                    $error = "Could not parse weather data for that city.";
+                }
             }
-        
         }
-        
+
     }
 
 
